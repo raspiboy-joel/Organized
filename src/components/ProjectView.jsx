@@ -1,0 +1,201 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowLeft,
+  Pencil,
+  Trash2,
+  Target,
+  LayoutDashboard,
+  ListTodo,
+  CalendarRange,
+  Lightbulb,
+  Package,
+  Wallet,
+  Users,
+  ClipboardList,
+} from 'lucide-react'
+import { useApp } from '../context/AppContext'
+import { CATEGORIES, PROJECT_STATUS } from '../lib/constants'
+import { cx, projectProgress, isDone } from '../lib/utils'
+import { Badge, Progress, Modal, ConfirmDialog, Field } from './ui'
+import ProjectDashboard from './ProjectDashboard'
+import Tasks from './Tasks'
+import Timeline from './Timeline'
+import Ideas from './Ideas'
+import Team from './Team'
+import Deliverables from './Deliverables'
+import Budget from './Budget'
+import Structure from './Structure'
+import FocusMode from './FocusMode'
+
+function EditProjectModal({ open, onClose, project }) {
+  const { updateProject } = useApp()
+  const [form, setForm] = useState({
+    name: project.name,
+    description: project.description,
+    category: project.category,
+    status: project.status,
+  })
+  const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }))
+
+  const submit = (e) => {
+    e.preventDefault()
+    if (!form.name.trim()) return
+    updateProject(project.id, { ...form, name: form.name.trim(), description: form.description.trim() })
+    onClose()
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Editar proyecto" wide>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Nombre">
+          <input autoFocus value={form.name} onChange={(e) => set('name')(e.target.value)} className="input" />
+        </Field>
+        <Field label="Descripción">
+          <textarea
+            value={form.description}
+            onChange={(e) => set('description')(e.target.value)}
+            placeholder="¿De qué trata este proyecto? (opcional)"
+            rows={3}
+            className="input resize-y"
+          />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Categoría">
+            <select value={form.category} onChange={(e) => set('category')(e.target.value)} className="input">
+              {Object.entries(CATEGORIES).map(([k, v]) => (
+                <option key={k} value={k}>{v.label}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Estado">
+            <select value={form.status} onChange={(e) => set('status')(e.target.value)} className="input">
+              {Object.entries(PROJECT_STATUS).map(([k, v]) => (
+                <option key={k} value={k}>{v.label}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" onClick={onClose} className="btn-outline">Cancelar</button>
+          <button className="btn-primary" disabled={!form.name.trim()}>Guardar cambios</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+const TABS = [
+  { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
+  { id: 'tareas', label: 'Tareas', icon: ListTodo },
+  { id: 'cronograma', label: 'Cronograma', icon: CalendarRange },
+  { id: 'ideas', label: 'Ideas', icon: Lightbulb },
+  { id: 'entregables', label: 'Entregables', icon: Package },
+  { id: 'presupuesto', label: 'Presupuesto', icon: Wallet },
+  { id: 'estructura', label: 'Estructurar', icon: ClipboardList },
+]
+
+export default function ProjectView({ projectId, onBack }) {
+  const { state, deleteProject } = useApp()
+  const project = state.projects.find((p) => p.id === projectId)
+  const [tab, setTab] = useState('resumen')
+  const [editOpen, setEditOpen] = useState(false)
+  const [confirmDel, setConfirmDel] = useState(false)
+  const [focus, setFocus] = useState(false)
+
+  useEffect(() => setTab('resumen'), [projectId])
+
+  if (!project) return null
+
+  const prog = projectProgress(project)
+  const pending = project.tasks.filter((t) => !isDone(t)).length
+  const tabs = project.category === 'grupo' ? [...TABS, { id: 'equipo', label: 'Equipo', icon: Users }] : TABS
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      {/* encabezado */}
+      <div className="animate-fade-up">
+        <button onClick={onBack} className="btn-ghost -ml-2 !py-1.5 text-[13px]">
+          <ArrowLeft size={15} /> Dashboard
+        </button>
+
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="truncate text-2xl font-bold tracking-tight sm:text-[26px]">{project.name}</h1>
+              <button
+                onClick={() => setEditOpen(true)}
+                className="rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-black/[0.06] hover:text-ink-900 dark:text-zinc-500 dark:hover:bg-white/[0.08] dark:hover:text-zinc-100"
+                aria-label="Editar proyecto"
+              >
+                <Pencil size={16} />
+              </button>
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <Badge config={CATEGORIES[project.category]?.badge}>{CATEGORIES[project.category]?.label}</Badge>
+              <Badge config={PROJECT_STATUS[project.status]?.badge}>{PROJECT_STATUS[project.status]?.label}</Badge>
+            </div>
+            {project.description && (
+              <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-ink-500 dark:text-zinc-400">{project.description}</p>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            {pending > 0 && (
+              <button onClick={() => setFocus(true)} className="btn-primary !py-2">
+                <Target size={16} /> Enfoque
+              </button>
+            )}
+            <button
+              onClick={() => setConfirmDel(true)}
+              className="btn-outline !py-2 !text-rose-500 hover:!border-rose-300 hover:!bg-rose-500/5 dark:hover:!border-rose-500/40"
+              aria-label="Eliminar proyecto"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-center gap-3">
+          <Progress value={prog} className="flex-1" />
+          <span className={cx('text-sm font-semibold tabular-nums', prog >= 100 ? 'text-emerald-500' : '')}>{prog}%</span>
+        </div>
+      </div>
+
+      {/* tabs */}
+      <div className="sticky top-0 z-30 -mx-4 mt-5 bg-paper/85 px-4 py-2 backdrop-blur dark:bg-night-bg/85 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="flex gap-1 overflow-x-auto rounded-xl bg-black/[0.04] p-1 dark:bg-white/[0.05]">
+          {tabs.map((t) => (
+            <button key={t.id} onClick={() => setTab(t.id)} className={cx('tab-btn flex-1 justify-center', tab === t.id && 'tab-btn-active')}>
+              <t.icon size={15} />
+              <span className="hidden sm:inline">{t.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-5 pb-12 animate-fade-in" key={tab}>
+        {tab === 'resumen' && <ProjectDashboard project={project} onGoTab={setTab} />}
+        {tab === 'tareas' && <Tasks project={project} />}
+        {tab === 'cronograma' && <Timeline project={project} />}
+        {tab === 'ideas' && <Ideas project={project} />}
+        {tab === 'entregables' && <Deliverables project={project} />}
+        {tab === 'presupuesto' && <Budget project={project} />}
+        {tab === 'estructura' && <Structure project={project} />}
+        {tab === 'equipo' && project.category === 'grupo' && <Team project={project} />}
+      </div>
+
+      {editOpen && <EditProjectModal open onClose={() => setEditOpen(false)} project={project} />}
+      <ConfirmDialog
+        open={confirmDel}
+        onClose={() => setConfirmDel(false)}
+        onConfirm={() => {
+          deleteProject(project.id)
+          onBack()
+        }}
+        title="Eliminar proyecto"
+        message={`Se eliminará «${project.name}» con todas sus tareas, ideas, entregables y presupuesto. Esta acción no se puede deshacer.`}
+      />
+      {focus && <FocusMode project={project} onClose={() => setFocus(false)} />}
+    </div>
+  )
+}
