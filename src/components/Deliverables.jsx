@@ -93,11 +93,13 @@ export default function Deliverables({ project }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        <button onClick={() => setModal('new')} className="btn-primary !py-2">
-          <Plus size={16} /> Nuevo entregable
-        </button>
-      </div>
+      {project.canEdit && (
+        <div className="flex justify-end">
+          <button onClick={() => setModal('new')} className="btn-primary !py-2">
+            <Plus size={16} /> Nuevo entregable
+          </button>
+        </div>
+      )}
 
       {sorted.length ? (
         <div className="space-y-2">

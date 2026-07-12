@@ -14,7 +14,8 @@ import {
   ClipboardList,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { CATEGORIES, PROJECT_STATUS } from '../lib/constants'
+import { PROJECT_TYPES, PERSONAL_SUBTYPES, PROJECT_STATUS, ROLES } from '../lib/constants'
+import { tabsFor } from '../lib/templates'
 import { cx, projectProgress, isDone } from '../lib/utils'
 import { Badge, Progress, Modal, ConfirmDialog, Field } from './ui'
 import ProjectDashboard from './ProjectDashboard'
@@ -26,13 +27,16 @@ import Deliverables from './Deliverables'
 import Budget from './Budget'
 import Structure from './Structure'
 import FocusMode from './FocusMode'
+import VideoProduction from './VideoProduction'
+import SoftwareBoard from './SoftwareBoard'
+import BusinessPanel from './BusinessPanel'
+import { ChecklistPanel, NotesPanel } from './panels'
 
 function EditProjectModal({ open, onClose, project }) {
   const { updateProject } = useApp()
   const [form, setForm] = useState({
     name: project.name,
     description: project.description,
-    category: project.category,
     status: project.status,
   })
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }))
@@ -60,12 +64,8 @@ function EditProjectModal({ open, onClose, project }) {
           />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Categoría">
-            <select value={form.category} onChange={(e) => set('category')(e.target.value)} className="input">
-              {Object.entries(CATEGORIES).map(([k, v]) => (
-                <option key={k} value={k}>{v.label}</option>
-              ))}
-            </select>
+          <Field label="Tipo de proyecto">
+            <input value={PROJECT_TYPES[project.type]?.label + (project.subtype && project.subtype !== 'general' ? ' · ' + PERSONAL_SUBTYPES[project.subtype]?.label : '')} disabled className="input opacity-70" />
           </Field>
           <Field label="Estado">
             <select value={form.status} onChange={(e) => set('status')(e.target.value)} className="input">
@@ -84,16 +84,6 @@ function EditProjectModal({ open, onClose, project }) {
   )
 }
 
-const TABS = [
-  { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
-  { id: 'tareas', label: 'Tareas', icon: ListTodo },
-  { id: 'cronograma', label: 'Cronograma', icon: CalendarRange },
-  { id: 'ideas', label: 'Ideas', icon: Lightbulb },
-  { id: 'entregables', label: 'Entregables', icon: Package },
-  { id: 'presupuesto', label: 'Presupuesto', icon: Wallet },
-  { id: 'estructura', label: 'Estructurar', icon: ClipboardList },
-]
-
 export default function ProjectView({ projectId, onBack }) {
   const { state, deleteProject } = useApp()
   const project = state.projects.find((p) => p.id === projectId)
@@ -108,7 +98,7 @@ export default function ProjectView({ projectId, onBack }) {
 
   const prog = projectProgress(project)
   const pending = project.tasks.filter((t) => !isDone(t)).length
-  const tabs = project.category === 'grupo' ? [...TABS, { id: 'equipo', label: 'Equipo', icon: Users }] : TABS
+  const tabs = tabsFor(project)
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -122,17 +112,27 @@ export default function ProjectView({ projectId, onBack }) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-2xl font-bold tracking-tight sm:text-[26px]">{project.name}</h1>
-              <button
-                onClick={() => setEditOpen(true)}
-                className="rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-black/[0.06] hover:text-ink-900 dark:text-zinc-500 dark:hover:bg-white/[0.08] dark:hover:text-zinc-100"
-                aria-label="Editar proyecto"
-              >
-                <Pencil size={16} />
-              </button>
+              {project.isAdmin && (
+                <button
+                  onClick={() => setEditOpen(true)}
+                  className="rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-black/[0.06] hover:text-ink-900 dark:text-zinc-500 dark:hover:bg-white/[0.08] dark:hover:text-zinc-100"
+                  aria-label="Editar proyecto"
+                >
+                  <Pencil size={16} />
+                </button>
+              )}
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <Badge config={CATEGORIES[project.category]?.badge}>{CATEGORIES[project.category]?.label}</Badge>
+              <Badge config={PROJECT_TYPES[project.type]?.badge}>
+                {PROJECT_TYPES[project.type]?.label}
+                {project.subtype && project.subtype !== 'general' ? ` · ${PERSONAL_SUBTYPES[project.subtype]?.label}` : ''}
+              </Badge>
               <Badge config={PROJECT_STATUS[project.status]?.badge}>{PROJECT_STATUS[project.status]?.label}</Badge>
+              {!project.isOwner && (
+                <Badge config="bg-black/[0.05] text-ink-500 dark:bg-white/[0.07] dark:text-zinc-400">
+                  {ROLES[project.myRole]?.label}
+                </Badge>
+              )}
             </div>
             {project.description && (
               <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-ink-500 dark:text-zinc-400">{project.description}</p>
@@ -140,18 +140,20 @@ export default function ProjectView({ projectId, onBack }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {pending > 0 && (
+            {pending > 0 && project.canEdit && (
               <button onClick={() => setFocus(true)} className="btn-primary !py-2">
                 <Target size={16} /> Enfoque
               </button>
             )}
-            <button
-              onClick={() => setConfirmDel(true)}
-              className="btn-outline !py-2 !text-rose-500 hover:!border-rose-300 hover:!bg-rose-500/5 dark:hover:!border-rose-500/40"
-              aria-label="Eliminar proyecto"
-            >
-              <Trash2 size={16} />
-            </button>
+            {project.isOwner && (
+              <button
+                onClick={() => setConfirmDel(true)}
+                className="btn-outline !py-2 !text-rose-500 hover:!border-rose-300 hover:!bg-rose-500/5 dark:hover:!border-rose-500/40"
+                aria-label="Eliminar proyecto"
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -181,7 +183,31 @@ export default function ProjectView({ projectId, onBack }) {
         {tab === 'entregables' && <Deliverables project={project} />}
         {tab === 'presupuesto' && <Budget project={project} />}
         {tab === 'estructura' && <Structure project={project} />}
-        {tab === 'equipo' && project.category === 'grupo' && <Team project={project} />}
+        {tab === 'equipo' && <Team project={project} />}
+        {tab === 'produccion' && <VideoProduction project={project} />}
+        {tab === 'software' && <SoftwareBoard project={project} />}
+        {tab === 'negocio' && <BusinessPanel project={project} />}
+        {tab === 'notas' && <NotesPanel project={project} />}
+        {tab === 'materiales' && (
+          <ChecklistPanel
+            project={project}
+            field="materials"
+            title="Materiales necesarios"
+            hint="Todo lo que hay que conseguir; márcalo cuando lo tengas."
+            placeholder="Ej. Cartulina, panel solar, pegamento…"
+            emptyHint="Agrega los materiales que necesita el proyecto."
+          />
+        )}
+        {tab === 'requisitos' && (
+          <ChecklistPanel
+            project={project}
+            field="requirements"
+            title="Checklist de requisitos"
+            hint="Lo que exige la entrega: formato, secciones, reglas de la feria…"
+            placeholder="Ej. Informe de mínimo 10 páginas…"
+            emptyHint="Anota los requisitos oficiales para no fallar ninguno."
+          />
+        )}
       </div>
 
       {editOpen && <EditProjectModal open onClose={() => setEditOpen(false)} project={project} />}

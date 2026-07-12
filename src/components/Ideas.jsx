@@ -18,7 +18,7 @@ export default function Ideas({ project }) {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={submit} className="flex gap-2">
+      {project.canEdit && (<form onSubmit={submit} className="flex gap-2">
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -28,7 +28,7 @@ export default function Ideas({ project }) {
         <button className="btn-primary shrink-0" disabled={!text.trim()}>
           <Plus size={16} /> Guardar
         </button>
-      </form>
+      </form>)}
 
       {project.ideas.length ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

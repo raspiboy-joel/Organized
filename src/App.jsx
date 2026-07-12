@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Menu, Sun, Moon, Loader2 } from 'lucide-react'
 import { useAuth } from './context/AuthContext'
 import { useApp } from './context/AppContext'
@@ -10,7 +10,8 @@ import ProjectView from './components/ProjectView'
 import Welcome from './components/Welcome'
 import Auth from './components/Auth'
 import SetupGuide from './components/SetupGuide'
-import { Modal, Toaster, Field } from './components/ui'
+import NewProjectWizard from './components/NewProjectWizard'
+import { Toaster } from './components/ui'
 import { Wordmark, Logo } from './components/Logo'
 
 function Splash() {
@@ -26,80 +27,27 @@ function Splash() {
   )
 }
 
-function NewProjectModal({ open, onClose, onCreated }) {
-  const { addProject } = useApp()
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [category, setCategory] = useState('personal')
-
-  const submit = (e) => {
-    e.preventDefault()
-    if (!name.trim()) return
-    const id = addProject({ name: name.trim(), description: description.trim(), category })
-    setName('')
-    setDescription('')
-    setCategory('personal')
-    onClose()
-    onCreated(id)
-  }
-
-  return (
-    <Modal open={open} onClose={onClose} title="Nuevo proyecto" wide>
-      <form onSubmit={submit} className="space-y-4">
-        <Field label="Nombre">
-          <input
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Ej. Feria de Ciencias 2026"
-            className="input"
-          />
-        </Field>
-        <Field label="Descripción">
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="¿De qué trata? (opcional)"
-            rows={2}
-            className="input resize-y"
-          />
-        </Field>
-        <div>
-          <span className="label">Categoría</span>
-          <div className="grid grid-cols-3 gap-2">
-            {Object.entries(CATEGORIES).map(([key, c]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setCategory(key)}
-                className={cx(
-                  'flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 text-[13px] font-medium transition-all',
-                  category === key
-                    ? 'border-accent/50 bg-accent-soft text-accent shadow-soft dark:border-accent-dark/50 dark:bg-accent-softDark dark:text-accent-dark'
-                    : 'border-black/10 text-ink-500 hover:border-black/25 dark:border-white/10 dark:text-zinc-400 dark:hover:border-white/25'
-                )}
-              >
-                <span className={cx('h-2.5 w-2.5 rounded-full', c.dot)} />
-                {c.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="btn-outline">Cancelar</button>
-          <button className="btn-primary" disabled={!name.trim()}>Crear proyecto</button>
-        </div>
-      </form>
-    </Modal>
-  )
-}
-
 export default function App() {
   const { isSupabaseConfigured, loading: authLoading, session } = useAuth()
-  const { state, dataLoading, toggleTheme } = useApp()
+  const { state, dataLoading, toggleTheme, acceptInvitation } = useApp()
   const [activeId, setActiveId] = useState(null)
   const [mobileNav, setMobileNav] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
+  const [pendingInvite, setPendingInvite] = useState(() => new URLSearchParams(window.location.search).get('invite'))
+  const accepting = useRef(false)
+
+  // Aceptar invitación del link (?invite=TOKEN) apenas haya sesión
+  useEffect(() => {
+    if (!pendingInvite || !session || accepting.current) return
+    accepting.current = true
+    acceptInvitation(pendingInvite).then((res) => {
+      window.history.replaceState({}, '', window.location.pathname)
+      setPendingInvite(null)
+      accepting.current = false
+      if (res?.projectId) setActiveId(res.projectId)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingInvite, session])
 
   const navigate = (id) => {
     setActiveId(id)
@@ -112,7 +60,7 @@ export default function App() {
   if (!session)
     return (
       <>
-        <Auth />
+        <Auth invited={!!pendingInvite} />
         <Toaster />
       </>
     )
@@ -152,7 +100,7 @@ export default function App() {
         </main>
       </div>
 
-      <NewProjectModal open={newOpen} onClose={() => setNewOpen(false)} onCreated={navigate} />
+      <NewProjectWizard open={newOpen} onClose={() => setNewOpen(false)} onCreated={navigate} />
       <Toaster />
     </div>
   )

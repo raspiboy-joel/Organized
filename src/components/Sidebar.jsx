@@ -1,13 +1,29 @@
-import { LayoutDashboard, Plus, Sun, Moon, X, LogOut } from 'lucide-react'
+import { useState } from 'react'
+import { LayoutDashboard, Plus, Sun, Moon, X, LogOut, UserCog } from 'lucide-react'
 import { useApp } from '../context/AppContext'
+import { Modal, Field } from './ui'
 import { useAuth } from '../context/AuthContext'
 import { CATEGORIES, PROJECT_STATUS } from '../lib/constants'
 import { cx, projectProgress } from '../lib/utils'
 import { Wordmark } from './Logo'
 
 export default function Sidebar({ activeId, onNavigate, onNewProject, mobileOpen, onCloseMobile }) {
-  const { state, toggleTheme } = useApp()
+  const { state, toggleTheme, myProfile, updateProfile } = useApp()
   const { user, signOut } = useAuth()
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [pName, setPName] = useState('')
+  const [pAvatar, setPAvatar] = useState('')
+
+  const openProfile = () => {
+    setPName(myProfile?.name || '')
+    setPAvatar(myProfile?.avatar_url || '')
+    setProfileOpen(true)
+  }
+  const saveProfile = (e) => {
+    e.preventDefault()
+    updateProfile({ name: pName.trim(), avatarUrl: pAvatar.trim() })
+    setProfileOpen(false)
+  }
 
   const content = (
     <div className="flex h-full flex-col">
@@ -93,12 +109,20 @@ export default function Sidebar({ activeId, onNavigate, onNewProject, mobileOpen
         </button>
         {user && (
           <div className="flex items-center gap-2 rounded-xl px-3 py-2">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-bold uppercase text-accent dark:bg-accent-softDark dark:text-accent-dark">
-              {user.email?.[0]}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-xs text-ink-500 dark:text-zinc-400" title={user.email}>
-              {user.email}
-            </span>
+            <button onClick={openProfile} className="flex min-w-0 flex-1 items-center gap-2 text-left" title="Editar mi perfil">
+              {myProfile?.avatar_url ? (
+                <img src={myProfile.avatar_url} alt="" className="h-7 w-7 shrink-0 rounded-full object-cover" />
+              ) : (
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-bold uppercase text-accent dark:bg-accent-softDark dark:text-accent-dark">
+                  {(myProfile?.name || user.email)?.[0]}
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs font-medium">{myProfile?.name || user.email}</span>
+                {myProfile?.name && <span className="block truncate text-[10px] text-ink-400 dark:text-zinc-500">{user.email}</span>}
+              </span>
+              <UserCog size={14} className="shrink-0 text-ink-300 dark:text-zinc-600" />
+            </button>
             <button
               onClick={signOut}
               className="rounded-lg p-1.5 text-ink-400 transition-colors hover:bg-black/[0.06] hover:text-ink-900 dark:text-zinc-500 dark:hover:bg-white/[0.08] dark:hover:text-zinc-100"
@@ -109,6 +133,21 @@ export default function Sidebar({ activeId, onNavigate, onNewProject, mobileOpen
             </button>
           </div>
         )}
+
+        <Modal open={profileOpen} onClose={() => setProfileOpen(false)} title="Mi perfil">
+          <form onSubmit={saveProfile} className="space-y-4">
+            <Field label="Nombre">
+              <input autoFocus value={pName} onChange={(e) => setPName(e.target.value)} placeholder="¿Cómo te ven tus equipos?" className="input" />
+            </Field>
+            <Field label="Foto de perfil (URL, opcional)">
+              <input value={pAvatar} onChange={(e) => setPAvatar(e.target.value)} placeholder="https://…" className="input" />
+            </Field>
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setProfileOpen(false)} className="btn-outline">Cancelar</button>
+              <button className="btn-primary" disabled={!pName.trim()}>Guardar</button>
+            </div>
+          </form>
+        </Modal>
       </div>
     </div>
   )

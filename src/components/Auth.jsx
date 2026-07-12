@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { Logo } from './Logo'
 import { Field } from './ui'
 
-export default function Auth() {
+export default function Auth({ invited = false }) {
   const { signIn, signUp } = useAuth()
   const [mode, setMode] = useState('login') // 'login' | 'register'
   const [email, setEmail] = useState('')
@@ -49,7 +49,9 @@ export default function Auth() {
           {mode === 'login' ? 'Inicia sesión' : 'Crea tu cuenta'}
         </h1>
         <p className="mt-1.5 text-center text-sm text-ink-500 animate-fade-up dark:text-zinc-400">
-          Tus proyectos, guardados en la nube y solo visibles para ti.
+          {invited
+            ? 'Te invitaron a un proyecto 🎉 Inicia sesión o crea tu cuenta para unirte.'
+            : 'Tus proyectos, guardados en la nube y solo visibles para ti y tu equipo.'}
         </p>
 
         <form onSubmit={submit} className="card mt-6 space-y-4 p-5 animate-fade-up" style={{ animationDelay: '80ms' }}>

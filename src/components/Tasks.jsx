@@ -405,9 +405,11 @@ export default function Tasks({ project }) {
           <input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} className="h-3.5 w-3.5 accent-[#5B5BD6]" />
           Ocultar completadas
         </label>
-        <button onClick={() => setNewOpen(true)} className="btn-primary !py-2">
-          <Plus size={16} /> Nueva tarea
-        </button>
+        {project.canEdit && (
+          <button onClick={() => setNewOpen(true)} className="btn-primary !py-2">
+            <Plus size={16} /> Nueva tarea
+          </button>
+        )}
       </div>
 
       {/* lista */}
@@ -432,7 +434,8 @@ export default function Tasks({ project }) {
           title={project.tasks.length ? 'Nada con este filtro' : 'Sin tareas todavía'}
           hint={project.tasks.length ? 'Prueba con otro filtro o muestra las completadas.' : 'Crea la primera tarea para arrancar el proyecto.'}
           action={
-            !project.tasks.length && (
+            !project.tasks.length &&
+            project.canEdit && (
               <button onClick={() => setNewOpen(true)} className="btn-primary mt-2">
                 <Plus size={16} /> Nueva tarea
               </button>

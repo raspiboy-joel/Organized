@@ -8,7 +8,9 @@ import {
   subtaskToRow,
   deliverableToRow,
   budgetToRow,
+  invitationFromRow,
 } from '../lib/mappers'
+import { seedFor } from '../lib/templates'
 
 const AppContext = createContext(null)
 export const useApp = () => useContext(AppContext)
@@ -25,6 +27,8 @@ export function AppProvider({ children }) {
   )
   const [welcomed, setWelcomed] = useState(!!prefs.welcomed)
   const [data, setData] = useState({ projects: [], activity: [] })
+  const [invitations, setInvitations] = useState([])
+  const [myProfile, setMyProfile] = useState(null)
   const [dataLoading, setDataLoading] = useState(true)
   const [hasLegacyData, setHasLegacyData] = useState(false)
   const [toasts, setToasts] = useState([])
@@ -67,7 +71,7 @@ export function AppProvider({ children }) {
   const fetchAll = async () => {
     setDataLoading(true)
     try {
-      const [pr, me, ta, st, id, de, bu, ac] = await Promise.all([
+      const [pr, me, ta, st, id, de, bu, ac, pf, inv] = await Promise.all([
         supabase.from('projects').select('*').order('created_at'),
         supabase.from('members').select('*').order('created_at'),
         supabase.from('tasks').select('*'),
@@ -76,8 +80,10 @@ export function AppProvider({ children }) {
         supabase.from('deliverables').select('*').order('created_at'),
         supabase.from('budget_items').select('*'),
         supabase.from('activity').select('*').order('created_at', { ascending: false }).limit(30),
+        supabase.from('profiles').select('*'),
+        supabase.from('invitations').select('*').eq('status', 'pendiente'),
       ])
-      const err = [pr, me, ta, st, id, de, bu, ac].find((r) => r.error)
+      const err = [pr, me, ta, st, id, de, bu, ac, pf, inv].find((r) => r.error)
       if (err) throw err.error
       setData(
         rowsToState({
@@ -89,8 +95,11 @@ export function AppProvider({ children }) {
           deliverables: de.data,
           budget: bu.data,
           activity: ac.data,
+          profiles: pf.data,
         })
       )
+      setInvitations((inv.data || []).map(invitationFromRow))
+      setMyProfile((pf.data || []).find((x) => x.id === user.id) || null)
     } catch (e) {
       console.error('[Organized] Error al cargar datos:', e)
       notify('No se pudieron cargar tus datos', 'danger')
@@ -131,11 +140,17 @@ export function AppProvider({ children }) {
 
   // ---------------- proyectos ----------------
   const addProject = (fields) => {
+    const type = fields.type || 'personal'
+    const subtype = type === 'personal' ? fields.subtype || 'general' : null
     const p = {
       id: uid(),
+      userId: user?.id,
       name: fields.name,
       description: fields.description || '',
-      category: fields.category,
+      type,
+      subtype,
+      templateData: seedFor(type, subtype),
+      category: type === 'escolar' ? 'escolar' : 'personal', // compatibilidad v1
       status: 'activo',
       createdAt: todayISO(),
       budgetTotal: 0,
@@ -153,6 +168,9 @@ export function AppProvider({ children }) {
         name: p.name,
         description: p.description,
         category: p.category,
+        type,
+        subtype,
+        template_data: p.templateData,
         status: p.status,
       })
     )
@@ -213,6 +231,13 @@ export function AppProvider({ children }) {
     saveStructure(pid, next)
   }
 
+  // ---------------- datos de plantilla (por tipo de proyecto) ----------------
+  const updateTemplateData = (pid, patch) => {
+    const next = { ...(findProject(pid)?.templateData || {}), ...patch }
+    patchProject(pid, (p) => ({ ...p, templateData: next }))
+    sync(() => supabase.from('projects').update({ template_data: next }).eq('id', pid))
+  }
+
   // ---------------- presupuesto ----------------
   const setBudgetTotal = (pid, n) => {
     const v = Number(n) || 0
@@ -220,7 +245,7 @@ export function AppProvider({ children }) {
     sync(() => supabase.from('projects').update({ budget_total: v }).eq('id', pid))
   }
   const addBudgetRow = (pid) => {
-    const row = { id: uid(), component: '', qty: 1, unitPrice: 0, position: findProject(pid)?.budget.length || 0 }
+    const row = { id: uid(), component: '', qty: 1, unitPrice: 0, status: 'pendiente', assigneeId: null, position: findProject(pid)?.budget.length || 0 }
     patchProject(pid, (p) => ({ ...p, budget: [...p.budget, row] }))
     sync(() => supabase.from('budget_items').insert(budgetToRow(pid, row)))
   }
@@ -230,6 +255,8 @@ export function AppProvider({ children }) {
     if ('component' in fields) row.component = fields.component
     if ('qty' in fields) row.qty = Number(fields.qty) || 0
     if ('unitPrice' in fields) row.unit_price = Number(fields.unitPrice) || 0
+    if ('status' in fields) row.status = fields.status
+    if ('assigneeId' in fields) row.assignee_id = fields.assigneeId || null
     sync(() => supabase.from('budget_items').update(row).eq('id', rid))
   }
   const deleteBudgetRow = (pid, rid) => {
@@ -370,7 +397,7 @@ export function AppProvider({ children }) {
 
   // ---------------- equipo ----------------
   const addMember = (pid, name) => {
-    const m = { id: uid(), name }
+    const m = { id: uid(), name, email: '', avatarUrl: '', profileId: null, role: 'colaborador' }
     patchProject(pid, (p) => ({ ...p, members: [...p.members, m] }))
     sync(() => supabase.from('members').insert({ id: m.id, project_id: pid, name }))
     logLocal(`${name} se unió al equipo`, pid)
@@ -406,6 +433,59 @@ export function AppProvider({ children }) {
       return results.find((r) => r.error) || {}
     })
     notify('Persona eliminada', 'danger')
+  }
+
+  const setMemberRole = (pid, mid, role) => {
+    patchProject(pid, (p) => ({ ...p, members: p.members.map((m) => (m.id === mid ? { ...m, role } : m)) }))
+    sync(() => supabase.from('members').update({ role }).eq('id', mid))
+    notify('Rol actualizado')
+  }
+
+  // ---------------- invitaciones por link ----------------
+  const createInvitation = async (pid, role) => {
+    const inv = {
+      id: uid(),
+      token: uid(),
+      projectId: pid,
+      role,
+      status: 'pendiente',
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 14 * 86400000,
+      email: '',
+    }
+    setInvitations((xs) => [inv, ...xs])
+    await sync(() =>
+      supabase.from('invitations').insert({ id: inv.id, token: inv.token, project_id: pid, role })
+    )
+    return inv
+  }
+
+  const revokeInvitation = (invId) => {
+    setInvitations((xs) => xs.filter((x) => x.id !== invId))
+    sync(() => supabase.from('invitations').update({ status: 'revocada' }).eq('id', invId))
+    notify('Invitación revocada', 'danger')
+  }
+
+  const acceptInvitation = async (token) => {
+    if (!supabase || !user) return { error: 'Sin sesión' }
+    const { data: pid, error } = await supabase.rpc('accept_invitation', { tok: token })
+    if (error) {
+      notify(error.message?.includes('expiró') || error.message?.includes('existe') ? 'La invitación no existe, ya fue usada o expiró' : 'No se pudo aceptar la invitación', 'danger')
+      return { error }
+    }
+    await fetchAll()
+    notify('Te uniste al proyecto')
+    return { projectId: pid }
+  }
+
+  // ---------------- mi perfil ----------------
+  const updateProfile = (fields) => {
+    setMyProfile((p) => ({ ...p, ...('name' in fields ? { name: fields.name } : {}), ...('avatarUrl' in fields ? { avatar_url: fields.avatarUrl } : {}) }))
+    const row = {}
+    if ('name' in fields) row.name = fields.name
+    if ('avatarUrl' in fields) row.avatar_url = fields.avatarUrl
+    sync(() => supabase.from('profiles').update(row).eq('id', user.id))
+    notify('Perfil actualizado')
   }
 
   // ---------------- entregables ----------------
@@ -465,6 +545,9 @@ export function AppProvider({ children }) {
         name: p.name,
         description: p.description || '',
         category: p.category,
+        type: p.type || 'personal',
+        subtype: p.subtype || null,
+        template_data: p.templateData || {},
         status: p.status || 'activo',
         budget_total: Number(p.budgetTotal) || 0,
         structure: { ...emptyStructure, ...(p.structure || {}) },
@@ -500,7 +583,10 @@ export function AppProvider({ children }) {
       id: uid(),
       name: 'Feria de Ciencias',
       description: 'Proyecto de ejemplo: un purificador de agua solar para la feria escolar. Edítalo o elimínalo con confianza.',
-      category: 'grupo',
+      category: 'escolar',
+      type: 'escolar',
+      subtype: null,
+      templateData: seedFor('escolar', null),
       status: 'activo',
       budgetTotal: 250,
       structure: {
@@ -564,7 +650,10 @@ export function AppProvider({ children }) {
         id: uid(),
         name: old.name || 'Proyecto',
         description: old.description || '',
-        category: old.category || 'personal',
+        category: old.category === 'grupo' ? 'escolar' : old.category || 'personal',
+        type: old.category === 'escolar' || old.category === 'grupo' ? 'escolar' : 'personal',
+        subtype: old.category === 'personal' ? 'general' : null,
+        templateData: seedFor(old.category === 'escolar' || old.category === 'grupo' ? 'escolar' : 'personal', 'general'),
         status: old.status || 'activo',
         budgetTotal: Number(old.budgetTotal) || 0,
         structure: { ...emptyStructure, ...(old.structure || {}) },
@@ -614,8 +703,24 @@ export function AppProvider({ children }) {
     notify('Datos locales importados a tu cuenta')
   }
 
+  const myId = user?.id
+  const enrichedProjects = data.projects.map((p) => {
+    const isOwner = !p.userId || p.userId === myId
+    const myMember = p.members.find((m) => m.profileId && m.profileId === myId)
+    const myRole = isOwner ? 'admin' : myMember?.role || 'lectura'
+    return {
+      ...p,
+      isOwner,
+      myRole,
+      isAdmin: myRole === 'admin',
+      canEdit: myRole === 'admin' || myRole === 'editor' || myRole === 'colaborador',
+    }
+  })
+
   const api = {
-    state: { theme, welcomed, projects: data.projects, activity: data.activity },
+    state: { theme, welcomed, projects: enrichedProjects, activity: data.activity },
+    invitations,
+    myProfile,
     dataLoading,
     hasLegacyData,
     toasts,
@@ -654,6 +759,12 @@ export function AppProvider({ children }) {
     deleteDeliverable,
     createSampleProject,
     importLegacyData,
+    updateTemplateData,
+    setMemberRole,
+    createInvitation,
+    revokeInvitation,
+    acceptInvitation,
+    updateProfile,
   }
 
   return <AppContext.Provider value={api}>{children}</AppContext.Provider>

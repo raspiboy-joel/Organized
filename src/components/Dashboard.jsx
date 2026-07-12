@@ -1,6 +1,7 @@
 import {
   Plus,
   Flame,
+  UserCheck,
   Package,
   FolderOpen,
   ListTodo,
@@ -13,7 +14,8 @@ import {
   DownloadCloud,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { CATEGORIES, PROJECT_STATUS, PRIORITIES } from '../lib/constants'
+import { useAuth } from '../context/AuthContext'
+import { PROJECT_TYPES, PERSONAL_SUBTYPES, PROJECT_STATUS, PRIORITIES, TASK_STATUS } from '../lib/constants'
 import {
   cx,
   projectProgress,
@@ -63,7 +65,11 @@ function ProjectCard({ p, onOpen, delay }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Badge config={CATEGORIES[p.category]?.badge}>{CATEGORIES[p.category]?.label}</Badge>
+            <Badge config={PROJECT_TYPES[p.type]?.badge}>
+              {PROJECT_TYPES[p.type]?.label}
+              {p.subtype && p.subtype !== 'general' ? ` · ${PERSONAL_SUBTYPES[p.subtype]?.label}` : ''}
+            </Badge>
+            {!p.isOwner && <Badge config="bg-black/[0.05] text-ink-500 dark:bg-white/[0.07] dark:text-zinc-400">compartido</Badge>}
             {p.status !== 'activo' && <Badge config={PROJECT_STATUS[p.status]?.badge}>{PROJECT_STATUS[p.status]?.label}</Badge>}
             {late && (
               <Badge config="bg-rose-500/10 text-rose-600 dark:bg-rose-400/10 dark:text-rose-300">
@@ -108,7 +114,8 @@ function ProjectCard({ p, onOpen, delay }) {
 
 // ---------------------------------------------------------------- dashboard
 export default function Dashboard({ onOpenProject, onNewProject }) {
-  const { state, hasLegacyData, createSampleProject, importLegacyData } = useApp()
+  const { state, hasLegacyData, createSampleProject, importLegacyData, setTaskStatus } = useApp()
+  const { user } = useAuth()
   const projects = state.projects
 
   const allTasks = projects.flatMap((p) => p.tasks.map((t) => ({ ...t, project: p })))
@@ -243,7 +250,7 @@ export default function Dashboard({ onOpenProject, onNewProject }) {
                 <button key={p.id} onClick={() => onOpenProject(p.id)} className="group block w-full text-left">
                   <div className="mb-1 flex items-center justify-between text-[13px]">
                     <span className="flex items-center gap-2 font-medium">
-                      <span className={cx('h-2 w-2 rounded-full', CATEGORIES[p.category]?.dot)} />
+                      <span className={cx('h-2 w-2 rounded-full', PROJECT_TYPES[p.type]?.dot)} />
                       <span className="group-hover:underline">{p.name}</span>
                     </span>
                     <span className="tabular-nums text-ink-500 dark:text-zinc-400">{v}%</span>
@@ -259,6 +266,41 @@ export default function Dashboard({ onOpenProject, onNewProject }) {
       {/* urgentes + próximas entregas */}
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section>
+          <SectionTitle icon={UserCheck}>Mis tareas</SectionTitle>
+          <div className="card divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+            {(() => {
+              const mine = projects.flatMap((p) => {
+                const myMemberIds = p.members.filter((m) => m.profileId === user?.id).map((m) => m.id)
+                if (!myMemberIds.length) return []
+                return p.tasks
+                  .filter((t) => !isDone(t) && (t.assigneeIds || []).some((id) => myMemberIds.includes(id)))
+                  .map((t) => ({ ...t, project: p }))
+              }).sort((a, b) => (a.endDate || '9999').localeCompare(b.endDate || '9999')).slice(0, 6)
+              if (!mine.length)
+                return <p className="px-4 py-5 text-center text-[13px] text-ink-400 dark:text-zinc-500">Nada asignado a ti por ahora. 🎉</p>
+              return mine.map((t) => (
+                <div key={t.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <button
+                    onClick={() => setTaskStatus(t.project.id, t.id, 'hecha')}
+                    className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border border-black/20 transition-all hover:border-emerald-500 dark:border-white/25"
+                    aria-label="Completar mi tarea"
+                  />
+                  <button onClick={() => onOpenProject(t.project.id)} className="min-w-0 flex-1 text-left">
+                    <p className="truncate text-sm">{t.title}</p>
+                    <p className="truncate text-[11px] text-ink-400 dark:text-zinc-500">
+                      {t.project.name}
+                      {t.endDate ? ` · ${fmtDate(t.endDate)}` : ''}
+                    </p>
+                  </button>
+                  <Badge config={TASK_STATUS[t.status]?.badge}>{TASK_STATUS[t.status]?.label}</Badge>
+                  <Badge config={PRIORITIES[t.priority]?.badge}>{PRIORITIES[t.priority]?.label}</Badge>
+                </div>
+              ))
+            })()}
+          </div>
+        </section>
+
+        <section className="mt-8">
           <SectionTitle icon={Flame}>Tareas urgentes</SectionTitle>
           {urgent.length ? (
             <div className="card divide-y divide-black/[0.05] dark:divide-white/[0.06]">

@@ -42,6 +42,8 @@ export const budgetFromRow = (r) => ({
   component: r.component || '',
   qty: Number(r.qty) || 0,
   unitPrice: Number(r.unit_price) || 0,
+  status: r.status || 'pendiente',
+  assigneeId: r.assignee_id || null,
   position: r.position ?? 0,
 })
 
@@ -58,7 +60,9 @@ export const activityFromRow = (r) => ({
   ts: r.created_at ? Date.parse(r.created_at) : Date.now(),
 })
 
-export function rowsToState({ projects, members, tasks, subtasks, ideas, deliverables, budget, activity }) {
+export function rowsToState({ projects, members, tasks, subtasks, ideas, deliverables, budget, activity, profiles }) {
+  const profileById = {}
+  for (const pr of profiles || []) profileById[pr.id] = pr
   const byProject = (rows) => {
     const map = {}
     for (const r of rows || []) (map[r.project_id] ||= []).push(r)
@@ -77,14 +81,28 @@ export function rowsToState({ projects, members, tasks, subtasks, ideas, deliver
     activity: (activity || []).map(activityFromRow),
     projects: (projects || []).map((p) => ({
       id: p.id,
+      userId: p.user_id,
       name: p.name,
       description: p.description || '',
       category: p.category,
+      type: p.type || (p.category === 'grupo' || p.category === 'escolar' ? 'escolar' : 'personal'),
+      subtype: p.subtype || null,
+      templateData: p.template_data || {},
       status: p.status,
       budgetTotal: Number(p.budget_total) || 0,
       structure: { ...emptyStructure, ...(p.structure || {}) },
       createdAt: p.created_at || '',
-      members: (mem[p.id] || []).map((m) => ({ id: m.id, name: m.name })),
+      members: (mem[p.id] || []).map((m) => {
+        const prof = m.profile_id ? profileById[m.profile_id] : null
+        return {
+          id: m.id,
+          name: prof?.name || m.name,
+          email: prof?.email || m.email || '',
+          avatarUrl: prof?.avatar_url || '',
+          profileId: m.profile_id || null,
+          role: m.role || 'colaborador',
+        }
+      }),
       ideas: (ide[p.id] || [])
         .map(ideaFromRow)
         .sort((a, b) => b.createdAt - a.createdAt),
@@ -144,5 +162,18 @@ export const budgetToRow = (pid, r, i = 0) => ({
   component: r.component || '',
   qty: Number(r.qty) || 0,
   unit_price: Number(r.unitPrice) || 0,
+  status: r.status || 'pendiente',
+  assignee_id: r.assigneeId || null,
   position: r.position ?? i,
+})
+
+export const invitationFromRow = (r) => ({
+  id: r.id,
+  token: r.token,
+  projectId: r.project_id,
+  email: r.email || '',
+  role: r.role,
+  status: r.status,
+  createdAt: r.created_at ? Date.parse(r.created_at) : Date.now(),
+  expiresAt: r.expires_at ? Date.parse(r.expires_at) : null,
 })

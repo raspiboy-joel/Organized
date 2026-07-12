@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Wallet, Plus, Trash2 } from 'lucide-react'
+import { Wallet, Plus, Trash2, ShoppingCart } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { fmtMoney, budgetSpent, cx } from '../lib/utils'
-import { Progress, EmptyState, ConfirmDialog } from './ui'
+import { Progress, EmptyState, ConfirmDialog, Badge } from './ui'
+import { PURCHASE_STATUS } from '../lib/constants'
 
 export default function Budget({ project: p }) {
   const { addBudgetRow, updateBudgetRow, deleteBudgetRow, setBudgetTotal } = useApp()
@@ -28,6 +29,7 @@ export default function Budget({ project: p }) {
               defaultValue={p.budgetTotal || ''}
               placeholder="0.00"
               onBlur={(e) => setBudgetTotal(p.id, e.target.value)}
+              disabled={!p.canEdit}
               className="w-full bg-transparent font-bold outline-none placeholder:text-ink-300 dark:placeholder:text-zinc-600"
             />
           </div>
@@ -51,14 +53,16 @@ export default function Budget({ project: p }) {
       {p.budget.length ? (
         <div className="card overflow-hidden animate-fade-up">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[560px] text-sm">
+            <table className="w-full min-w-[760px] text-sm">
               <thead className="border-b border-black/[0.06] bg-black/[0.02] dark:border-white/[0.07] dark:bg-white/[0.03]">
                 <tr>
-                  <th className="th w-[42%]">Componente</th>
-                  <th className="th w-[13%]">Cantidad</th>
-                  <th className="th w-[20%]">Precio unitario</th>
-                  <th className="th w-[20%] text-right">Subtotal</th>
-                  <th className="th w-[5%]"></th>
+                  <th className="th">Componente</th>
+                  <th className="th w-[9%]">Cantidad</th>
+                  <th className="th w-[15%]">Precio unitario</th>
+                  <th className="th w-[14%]">Estado</th>
+                  <th className="th w-[16%]">Responsable</th>
+                  <th className="th w-[13%] text-right">Subtotal</th>
+                  <th className="th w-[4%]"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
@@ -96,6 +100,29 @@ export default function Budget({ project: p }) {
                           />
                         </div>
                       </td>
+                      <td className="td">
+                        <button
+                          onClick={() => updateBudgetRow(p.id, r.id, { status: r.status === 'comprado' ? 'pendiente' : 'comprado' })}
+                          title="Cambiar estado de compra"
+                        >
+                          <Badge config={PURCHASE_STATUS[r.status || 'pendiente']?.badge}>
+                            {PURCHASE_STATUS[r.status || 'pendiente']?.label}
+                          </Badge>
+                        </button>
+                      </td>
+                      <td className="td">
+                        <select
+                          value={r.assigneeId || ''}
+                          onChange={(e) => updateBudgetRow(p.id, r.id, { assigneeId: e.target.value || null })}
+                          className="w-full cursor-pointer bg-transparent py-1 text-[13px] outline-none"
+                          aria-label="Responsable de la compra"
+                        >
+                          <option value="">—</option>
+                          {p.members.map((m) => (
+                            <option key={m.id} value={m.id}>{m.name}</option>
+                          ))}
+                        </select>
+                      </td>
                       <td className="td text-right font-semibold tabular-nums">{fmtMoney(sub)}</td>
                       <td className="td">
                         <button
@@ -112,8 +139,11 @@ export default function Budget({ project: p }) {
               </tbody>
               <tfoot>
                 <tr className="border-t border-black/[0.08] bg-black/[0.02] dark:border-white/[0.09] dark:bg-white/[0.03]">
-                  <td className="td py-3 font-semibold" colSpan={3}>
+                  <td className="td py-3 font-semibold" colSpan={5}>
                     Costo total del proyecto
+                    <span className="ml-2 font-normal text-[12px] text-ink-400 dark:text-zinc-500">
+                      ({p.budget.filter((r) => r.status === 'comprado').length} de {p.budget.length} comprados)
+                    </span>
                   </td>
                   <td className="td py-3 text-right text-lg font-bold tabular-nums text-accent dark:text-accent-dark">{fmtMoney(spent)}</td>
                   <td />
@@ -130,9 +160,9 @@ export default function Budget({ project: p }) {
         />
       )}
 
-      <button onClick={() => addBudgetRow(p.id)} className="btn-outline">
+      {p.canEdit && (<button onClick={() => addBudgetRow(p.id)} className="btn-outline">
         <Plus size={16} /> Agregar fila
-      </button>
+      </button>)}
 
       <ConfirmDialog
         open={!!confirmRow}
