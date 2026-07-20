@@ -41,14 +41,22 @@ const PROD_YT = ['Investigación lista', 'Guion aprobado', 'Set y equipo listos'
 
 const check = (labels) => labels.map((text) => ({ id: uid(), text, done: false }))
 
+// v3 · Agrupación con revelado progresivo: máx. 6 pestañas de nivel superior.
+// Un grupo con varios hijos muestra un control segmentado; con un solo hijo,
+// la pestaña toma el nombre del hijo y lo abre directo (sin nivel extra).
+const group = (id, label, icon, children) => ({ id, label, icon, children })
+const gTareas = () => group('trabajo', 'Tareas', ListTodo, [T.tareas, T.cronograma])
+const gPlan = (...extra) => group('plan', 'Planificación', ClipboardList, extra)
+const gRecursos = (...extra) => group('recursos', 'Recursos', Wallet, extra)
+
 export const TEMPLATES = {
   escolar: {
-    tabs: (/* subtype */) => [T.resumen, T.tareas, T.cronograma, T.entregables, T.presupuesto, T.estructura, T.materiales, T.requisitos, T.ideas, T.equipo],
+    tabs: () => [T.resumen, gTareas(), gPlan(T.estructura, T.ideas, T.materiales, T.requisitos), gRecursos(T.presupuesto, T.entregables), T.equipo],
     seed: () => ({ materials: [], requirements: [] }),
   },
   personal: {
     tabs: (subtype) => {
-      const base = [T.resumen, T.tareas, T.cronograma, T.ideas, T.entregables, T.presupuesto, T.estructura, T.notas, T.equipo]
+      const base = [T.resumen, gTareas(), gPlan(T.estructura, T.ideas, T.notas), gRecursos(T.presupuesto, T.entregables), T.equipo]
       if (subtype === 'software') base.splice(1, 0, T.software)
       if (subtype === 'negocio') base.splice(1, 0, T.negocio)
       return base
@@ -65,7 +73,7 @@ export const TEMPLATES = {
     }),
   },
   video_corto: {
-    tabs: () => [T.resumen, T.produccion, T.tareas, T.cronograma, T.ideas, T.presupuesto, T.equipo],
+    tabs: () => [T.resumen, T.produccion, gTareas(), gPlan(T.ideas), gRecursos(T.presupuesto), T.equipo],
     seed: () => ({
       video: {
         status: 0, // índice en VIDEO_STATUS.video_corto
@@ -81,7 +89,7 @@ export const TEMPLATES = {
     }),
   },
   video_youtube: {
-    tabs: () => [T.resumen, T.produccion, T.tareas, T.cronograma, T.ideas, T.entregables, T.presupuesto, T.equipo],
+    tabs: () => [T.resumen, T.produccion, gTareas(), gPlan(T.ideas), gRecursos(T.presupuesto, T.entregables), T.equipo],
     seed: () => ({
       video: {
         status: 0, // índice en VIDEO_STATUS.video_youtube
@@ -102,7 +110,10 @@ export const TEMPLATES = {
 
 export const tabsFor = (project) => {
   const tpl = TEMPLATES[project.type] || TEMPLATES.personal
-  return tpl.tabs(project.subtype)
+  // Grupos de un solo hijo colapsan a pestaña simple con el nombre del hijo
+  return tpl.tabs(project.subtype).map((t) =>
+    t.children && t.children.length === 1 ? { ...t.children[0] } : t
+  )
 }
 
 export const seedFor = (type, subtype) => (TEMPLATES[type] || TEMPLATES.personal).seed(subtype)

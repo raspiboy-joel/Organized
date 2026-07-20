@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, AlertTriangle, CheckCircle2, Trash2, Info } from 'lucide-react'
+import { X, AlertTriangle, CheckCircle2, Trash2, Info, ChevronRight } from 'lucide-react'
 import { cx, avatarColor, initials } from '../lib/utils'
 import { useApp } from '../context/AppContext'
 
@@ -232,6 +232,62 @@ export function PeoplePicker({ members, value = [], onChange, size = 'sm' }) {
           >
             <Avatar name={m.name} size="xs" />
             {m.name.split(' ')[0]}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// ===== v3: revelado progresivo =====
+
+// Sección colapsable con animación (para dashboard y paneles largos)
+export function AccordionSection({ icon: Icon, title, count, tone, defaultOpen = false, children, className = '' }) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <section className={cx('card overflow-hidden', className)}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center gap-2.5 px-4 py-3 text-left transition-colors hover:bg-black/[0.02] dark:hover:bg-white/[0.03]"
+        aria-expanded={open}
+      >
+        <ChevronRight size={15} className={cx('chevron-anim shrink-0 text-ink-400 dark:text-zinc-500', open && 'open')} />
+        {Icon && <Icon size={15} className="shrink-0 text-ink-500 dark:text-zinc-400" />}
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
+        {count != null && (
+          <span className={cx('chip tabular-nums', tone || 'bg-black/[0.05] text-ink-500 dark:bg-white/[0.07] dark:text-zinc-400')}>
+            {count}
+          </span>
+        )}
+      </button>
+      <div className={cx('collapse-outer', open && 'open')}>
+        <div className="collapse-inner">
+          <div className="border-t border-black/[0.05] dark:border-white/[0.06]">{children}</div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+// Control segmentado para sub-vistas dentro de una pestaña
+export function Segmented({ options, value, onChange, className = '' }) {
+  return (
+    <div className={cx('inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl bg-black/[0.045] p-1 dark:bg-white/[0.06]', className)}>
+      {options.map((o) => {
+        const active = o.id === value
+        return (
+          <button
+            key={o.id}
+            onClick={() => onChange(o.id)}
+            className={cx(
+              'flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-all duration-200',
+              active
+                ? 'bg-white text-ink-900 shadow-soft dark:bg-night-card dark:text-zinc-100'
+                : 'text-ink-500 hover:text-ink-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+            )}
+          >
+            {o.icon && <o.icon size={14} className={cx(active && 'text-accent dark:text-accent-dark')} />}
+            {o.label}
           </button>
         )
       })}

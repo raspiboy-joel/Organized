@@ -17,7 +17,7 @@ import { useApp } from '../context/AppContext'
 import { PROJECT_TYPES, PERSONAL_SUBTYPES, PROJECT_STATUS, ROLES } from '../lib/constants'
 import { tabsFor } from '../lib/templates'
 import { cx, projectProgress, isDone } from '../lib/utils'
-import { Badge, Progress, Modal, ConfirmDialog, Field } from './ui'
+import { Badge, Progress, Modal, ConfirmDialog, Field, Segmented } from './ui'
 import ProjectDashboard from './ProjectDashboard'
 import Tasks from './Tasks'
 import Timeline from './Timeline'
@@ -91,14 +91,31 @@ export default function ProjectView({ projectId, onBack }) {
   const [editOpen, setEditOpen] = useState(false)
   const [confirmDel, setConfirmDel] = useState(false)
   const [focus, setFocus] = useState(false)
+  const [subs, setSubs] = useState({})
 
-  useEffect(() => setTab('resumen'), [projectId])
+  useEffect(() => {
+    setTab('resumen')
+    setSubs({})
+  }, [projectId])
 
   if (!project) return null
 
   const prog = projectProgress(project)
   const pending = project.tasks.filter((t) => !isDone(t)).length
   const tabs = tabsFor(project)
+
+  const activeGroup = tabs.find((t) => t.id === tab) || tabs[0]
+  const view = activeGroup.children
+    ? subs[activeGroup.id] || activeGroup.children[0].id
+    : activeGroup.id
+
+  // Navega a cualquier vista aunque viva dentro de un grupo (revelado progresivo)
+  const goTo = (viewId) => {
+    const g = tabs.find((t) => t.id === viewId || t.children?.some((c) => c.id === viewId))
+    if (!g) return
+    setTab(g.id)
+    if (g.children) setSubs((m) => ({ ...m, [g.id]: viewId }))
+  }
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -163,7 +180,7 @@ export default function ProjectView({ projectId, onBack }) {
         </div>
       </div>
 
-      {/* tabs */}
+      {/* tabs de nivel superior (grupos) */}
       <div className="sticky top-0 z-30 -mx-4 mt-5 bg-paper/85 px-4 py-2 backdrop-blur dark:bg-night-bg/85 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <div className="flex gap-1 overflow-x-auto rounded-xl bg-black/[0.04] p-1 dark:bg-white/[0.05]">
           {tabs.map((t) => (
@@ -173,22 +190,31 @@ export default function ProjectView({ projectId, onBack }) {
             </button>
           ))}
         </div>
+        {activeGroup.children && (
+          <div className="mt-2 animate-fade-in" key={activeGroup.id}>
+            <Segmented
+              options={activeGroup.children}
+              value={view}
+              onChange={(id) => setSubs((m) => ({ ...m, [activeGroup.id]: id }))}
+            />
+          </div>
+        )}
       </div>
 
-      <div className="mt-5 pb-12 animate-fade-in" key={tab}>
-        {tab === 'resumen' && <ProjectDashboard project={project} onGoTab={setTab} />}
-        {tab === 'tareas' && <Tasks project={project} />}
-        {tab === 'cronograma' && <Timeline project={project} />}
-        {tab === 'ideas' && <Ideas project={project} />}
-        {tab === 'entregables' && <Deliverables project={project} />}
-        {tab === 'presupuesto' && <Budget project={project} />}
-        {tab === 'estructura' && <Structure project={project} />}
-        {tab === 'equipo' && <Team project={project} />}
-        {tab === 'produccion' && <VideoProduction project={project} />}
-        {tab === 'software' && <SoftwareBoard project={project} />}
-        {tab === 'negocio' && <BusinessPanel project={project} />}
-        {tab === 'notas' && <NotesPanel project={project} />}
-        {tab === 'materiales' && (
+      <div className="mt-5 pb-12 animate-fade-in" key={view}>
+        {view === 'resumen' && <ProjectDashboard project={project} onGoTab={goTo} />}
+        {view === 'tareas' && <Tasks project={project} />}
+        {view === 'cronograma' && <Timeline project={project} />}
+        {view === 'ideas' && <Ideas project={project} />}
+        {view === 'entregables' && <Deliverables project={project} />}
+        {view === 'presupuesto' && <Budget project={project} />}
+        {view === 'estructura' && <Structure project={project} />}
+        {view === 'equipo' && <Team project={project} />}
+        {view === 'produccion' && <VideoProduction project={project} />}
+        {view === 'software' && <SoftwareBoard project={project} />}
+        {view === 'negocio' && <BusinessPanel project={project} />}
+        {view === 'notas' && <NotesPanel project={project} />}
+        {view === 'materiales' && (
           <ChecklistPanel
             project={project}
             field="materials"
@@ -198,7 +224,7 @@ export default function ProjectView({ projectId, onBack }) {
             emptyHint="Agrega los materiales que necesita el proyecto."
           />
         )}
-        {tab === 'requisitos' && (
+        {view === 'requisitos' && (
           <ChecklistPanel
             project={project}
             field="requirements"

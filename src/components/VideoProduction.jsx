@@ -5,6 +5,8 @@ import { PLATFORMS } from '../lib/templates'
 import { cx } from '../lib/utils'
 import { Field } from './ui'
 import { SaveText, ChecklistField, PanelSection } from './fields'
+import { AccordionSection } from './ui'
+import { FileText, Camera, ListChecks } from 'lucide-react'
 
 export default function VideoProduction({ project }) {
   const { updateTemplateData } = useApp()
@@ -73,7 +75,8 @@ export default function VideoProduction({ project }) {
       </PanelSection>
 
       {/* guion */}
-      <PanelSection title={isShort ? 'Guion' : 'Guion completo'}>
+      <AccordionSection icon={FileText} title={isShort ? 'Guion' : 'Guion completo'} defaultOpen>
+        <div className="p-4 sm:p-5">
         <SaveText value={video.script} onSave={(v) => save({ script: v })} placeholder={isShort ? 'Escribe el guion del video…' : 'Escribe el guion completo, sección por sección…'} rows={isShort ? 6 : 12} disabled={!canEdit} />
         {!isShort && (
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -86,11 +89,17 @@ export default function VideoProduction({ project }) {
             <SaveText label="Recursos necesarios" value={video.resources} onSave={(v) => save({ resources: v })} placeholder="Equipo, locaciones, música, gráficos…" rows={2} disabled={!canEdit} />
           </div>
         )}
-      </PanelSection>
+        </div>
+      </AccordionSection>
 
-      {/* tomas y producción */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <PanelSection title="Lista de tomas" hint="Todo lo que hay que grabar.">
+      {/* tomas y producción: colapsadas con contador — el avance se ve sin abrir */}
+      <AccordionSection
+        icon={Camera}
+        title="Lista de tomas"
+        count={(video.shots || []).length ? `${(video.shots || []).filter((i) => i.done).length}/${(video.shots || []).length}` : '0'}
+        defaultOpen={!(video.shots || []).length}
+      >
+        <div className="p-4 sm:p-5">
           <ChecklistField
             items={video.shots || []}
             onChange={(shots) => save({ shots })}
@@ -98,16 +107,23 @@ export default function VideoProduction({ project }) {
             canEdit={canEdit}
             emptyHint="Agrega las tomas que necesitas grabar."
           />
-        </PanelSection>
-        <PanelSection title="Checklist de producción" hint="El pipeline técnico del video.">
+        </div>
+      </AccordionSection>
+      <AccordionSection
+        icon={ListChecks}
+        title="Checklist de producción"
+        count={`${(video.production || []).filter((i) => i.done).length}/${(video.production || []).length}`}
+        tone={(video.production || []).length > 0 && (video.production || []).every((i) => i.done) ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300' : undefined}
+      >
+        <div className="p-4 sm:p-5">
           <ChecklistField
             items={video.production || []}
             onChange={(production) => save({ production })}
             placeholder="Otro paso de producción…"
             canEdit={canEdit}
           />
-        </PanelSection>
-      </div>
+        </div>
+      </AccordionSection>
     </div>
   )
 }

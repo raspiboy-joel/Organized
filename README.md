@@ -2,6 +2,13 @@
 
 Project Manager colaborativo para estudiantes, creadores de contenido, programadores y equipos. Todos los datos se guardan automáticamente en **Supabase** y cada proyecto es visible solo para su dueño y las personas invitadas, con permisos por rol aplicados en el servidor mediante **Row Level Security**.
 
+## Novedades v3 — experiencia refinada
+
+- **Navegación por grupos con revelado progresivo**: máximo 5-6 pestañas por proyecto. *Tareas* agrupa Lista y Cronograma; *Planificación* agrupa Estructura, Ideas, Notas, Materiales y Requisitos según el tipo; *Recursos* agrupa Presupuesto y Entregables. La herramienta especializada de cada tipo (Producción / Desarrollo / Negocio) va en primera fila, justo después del Resumen. Todo sigue a ≤2 clics.
+- **Dashboard re-jerarquizado**: barra de pulso compacta (progreso + 4 métricas en una línea), proyectos como protagonistas, y una zona inferior 2/3-1/3: *Mis tareas* al frente con *Tareas urgentes* y *Próximas entregas* como acordeones con contador (urgentes se abre sola si hay vencidas); a la derecha *Próximos 14 días*, con *Actividad* y *Progreso por proyecto* plegados por defecto.
+- **Producción de video con acordeones**: Estado y Brief siempre visibles; Guion, Tomas y Checklist colapsables con contador de avance (`3/7`) para ver el progreso sin abrir.
+- Microinteracciones: apertura animada de paneles (300 ms), chevrons rotatorios, transiciones de sub-vistas. Ninguna funcionalidad fue eliminada: solo re-organizada.
+
 ## Novedades v2
 
 - **Tipos de proyecto con experiencia propia** — al crear un proyecto eliges entre:

@@ -95,3 +95,24 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ===== v3: acordeones animados y sub-navegación ===== */
+.collapse-outer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.collapse-outer.open {
+  grid-template-rows: 1fr;
+}
+.collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.chevron-anim {
+  transition: transform 0.25s ease;
+}
+.open > * > .chevron-anim,
+.chevron-anim.open {
+  transform: rotate(90deg);
+}
